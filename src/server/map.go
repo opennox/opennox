@@ -604,9 +604,10 @@ func (s *Server) MapTraceVision(obj1, obj2 *Object) bool {
 }
 
 func LineTraceXxx(r1, r2 types.Rectf) bool {
-	r1 = r1.Canon()
-	r2 = r2.Canon()
-	if r1.Max.X < r2.Min.X || r1.Min.X > r2.Max.X || r1.Max.Y < r2.Min.Y || r1.Min.Y > r2.Max.Y {
+	// Canon is only valid for the bounds check. Sorting each axis
+	// independently can flip a segment onto the opposite diagonal.
+	b1, b2 := r1.Canon(), r2.Canon()
+	if b1.Max.X < b2.Min.X || b1.Min.X > b2.Max.X || b1.Max.Y < b2.Min.Y || b1.Min.Y > b2.Max.Y {
 		return false
 	}
 	if r1.Min.Y == r1.Max.Y && r2.Min.Y == r2.Max.Y {
