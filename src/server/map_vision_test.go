@@ -58,6 +58,15 @@ func TestMapTraceVision(t *testing.T) {
 		doorData[3] = 16
 		check(t, types.Ptf(1688, 4545), types.Ptf(1692, 4541), false)
 	})
+	// Nox 1.2b excludes the start of the door segment but includes its tip.
+	t.Run("door segment start", func(t *testing.T) {
+		doorData[3] = 0
+		check(t, types.Ptf(1681, 4533.875), types.Ptf(1683, 4533.875), true)
+	})
+	t.Run("door segment tip", func(t *testing.T) {
+		doorData[3] = 0
+		check(t, types.Ptf(1655, 4508), types.Ptf(1657, 4508), false)
+	})
 	t.Run("box", func(t *testing.T) {
 		// Cross each edge separately, then miss inside the bounding box.
 		check(t, types.Ptf(90, 90), types.Ptf(96, 96), false)
