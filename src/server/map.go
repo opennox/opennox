@@ -529,10 +529,14 @@ func (s *Server) MapTraceVision(obj1, obj2 *Object) bool {
 		pos2.X = float32(float64(sz.X/2) + float64(pos2.X))
 		pos2.Y = float32(float64(sz.Y/2) + float64(pos2.Y))
 	}
-	rect := types.RectFromPointsf(pos, pos2)
+	// Only the spatial query needs sorted bounds. Sorting the endpoints
+	// of a segment can flip it onto the opposite diagonal.
+	line := types.Rectf{Min: pos, Max: pos2}
+	intersects := func(a, b types.Pointf) bool {
+		return LineTraceXxx(line, types.Rectf{Min: a, Max: b})
+	}
 	searching := true
-	line := types.RectFromPointsf(pos, pos2)
-	s.Map.EachObjInRect(rect, func(it *Object) bool {
+	s.Map.EachObjInRect(line.Canon(), func(it *Object) bool {
 		if it == obj1 || it == obj2 {
 			return true
 		}
@@ -547,7 +551,7 @@ func (s *Server) MapTraceVision(obj1, obj2 *Object) bool {
 				p := it.Pos()
 				p2 := p.Sub(types.Ptf(float32(sz.X)*0.125, float32(sz.Y)*0.125))
 				p3 := p2.Add(types.Ptf(float32(sz.X)*1.125, float32(sz.Y)*1.125))
-				if LineTraceXxx(line, types.RectFromPointsf(p2, p3)) {
+				if intersects(p2, p3) {
 					searching = false
 					return false
 				}
@@ -566,31 +570,13 @@ func (s *Server) MapTraceVision(obj1, obj2 *Object) bool {
 			}
 		case ShapeKindBox:
 			p := it.Pos()
-			if LineTraceXxx(line, types.RectFromPointsf(
-				p.Add(types.Ptf(it.Shape.Box.LeftTop, it.Shape.Box.LeftBottom)),
-				p.Add(types.Ptf(it.Shape.Box.LeftBottom2, it.Shape.Box.LeftTop2)),
-			)) {
-				searching = false
-				return false
-			}
-			if LineTraceXxx(line, types.RectFromPointsf(
-				p.Add(types.Ptf(it.Shape.Box.LeftTop, it.Shape.Box.LeftBottom)),
-				p.Add(types.Ptf(it.Shape.Box.RightTop, it.Shape.Box.RightBottom)),
-			)) {
-				searching = false
-				return false
-			}
-			if LineTraceXxx(line, types.RectFromPointsf(
-				p.Add(types.Ptf(it.Shape.Box.RightBottom2, it.Shape.Box.RightTop2)),
-				p.Add(types.Ptf(it.Shape.Box.RightTop, it.Shape.Box.RightBottom)),
-			)) {
-				searching = false
-				return false
-			}
-			if LineTraceXxx(line, types.RectFromPointsf(
-				p.Add(types.Ptf(it.Shape.Box.RightBottom2, it.Shape.Box.RightTop2)),
-				p.Add(types.Ptf(it.Shape.Box.LeftBottom2, it.Shape.Box.LeftTop2)),
-			)) {
+			box := &it.Shape.Box
+			top := p.Add(types.Ptf(box.LeftTop, box.LeftBottom))
+			left := p.Add(types.Ptf(box.LeftBottom2, box.LeftTop2))
+			right := p.Add(types.Ptf(box.RightTop, box.RightBottom))
+			bottom := p.Add(types.Ptf(box.RightBottom2, box.RightTop2))
+			if intersects(top, left) || intersects(top, right) ||
+				intersects(bottom, right) || intersects(bottom, left) {
 				searching = false
 				return false
 			}
@@ -604,9 +590,10 @@ func (s *Server) MapTraceVision(obj1, obj2 *Object) bool {
 }
 
 func LineTraceXxx(r1, r2 types.Rectf) bool {
-	r1 = r1.Canon()
-	r2 = r2.Canon()
-	if r1.Max.X < r2.Min.X || r1.Min.X > r2.Max.X || r1.Max.Y < r2.Min.Y || r1.Min.Y > r2.Max.Y {
+	// Canon is only valid for the bounds check. Sorting each axis
+	// independently can flip a segment onto the opposite diagonal.
+	b1, b2 := r1.Canon(), r2.Canon()
+	if b1.Max.X < b2.Min.X || b1.Min.X > b2.Max.X || b1.Max.Y < b2.Min.Y || b1.Min.Y > b2.Max.Y {
 		return false
 	}
 	if r1.Min.Y == r1.Max.Y && r2.Min.Y == r2.Max.Y {
